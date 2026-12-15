@@ -60,6 +60,9 @@ message StructureType {
   // Bit (1 << AnnotationType) set for each annotation type a structure of this type may use.
   int32 AllowedShapes = 17;
   repeated PermittedStructureLink permitted_structure_links = 18;
+  // Retired type: types are never deleted, only marked obsolete (annotation DBVersion 112). Clients hide it when a
+  // new structure's type is chosen; structures that already use it keep it.
+  bool obsolete = 19;
 }
 
 message Structure {
