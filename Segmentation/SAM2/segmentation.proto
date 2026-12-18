@@ -53,6 +53,23 @@ service SegmentationService {
   // INVALID_ARGUMENT for an UNSPECIFIED space or more cells than the server's limit (256).
   rpc GetHeldTiles (HeldTilesRequest) returns (HeldTilesResponse) {}
 
+  // Ask the server to warm its caches for the locations of one structure (a cell) while the user works on it, so the
+  // clicks that follow find their tiles and embeddings held. Returns at once with counts; the warming runs in the
+  // background, one queue per caller, ordered by distance in Z from `start_section`, closest first, both directions.
+  // A later call with a different `start_section` re-sorts what is still queued; one for another structure replaces
+  // the queue; an empty structure (structure_id 0) cancels it. Calls carry a `generation`: the server ignores one
+  // lower than the last it took from that caller. The server warms only tiles it can read itself (see
+  // TileGrid.space), under the grid's own channel and transform, so a later SegmentTilesStream on the same grid
+  // finds them; it warms nothing it would have to ask a client for. Warming runs only while no segmentation request
+  // is being served, yields to the GPU-memory limit, never evicts a tile a request holds or another cached one, and
+  // ends after an idle limit with no call (default 15 minutes). It changes no annotation data and answers no result.
+  //
+  // Statuses: OK, also when part or all of it was skipped (see the response counts). INVALID_ARGUMENT for a space that
+  // is not MOSAIC, a downsample other than 1, a channel with a bracketed suffix, or a missing volume or channel.
+  // NOT_FOUND for an annotation context this server does not hold. FAILED_PRECONDITION when the context's images
+  // are not readable here, or the server has no annotation service for it.
+  rpc PrefetchCell (PrefetchCellRequest) returns (PrefetchCellResponse) {}
+
   // Version, load and the served model, for health and selection.
   rpc GetServerStatus (ServerStatusRequest) returns (ServerStatusResponse) {}
 
@@ -100,6 +117,37 @@ message HeldTilesRequest {
 message HeldTilesResponse {
   // One per requested cell, in request order.
   repeated bool held = 1;
+}
+
+message PrefetchCellRequest {
+  // As SegmentTilesRequest.annotation_context_id. Required.
+  int64 annotation_context_id = 1;
+  // The structure whose locations are warmed: the locations whose ParentID is this id (not its child structures).
+  // 0 cancels this caller's warming.
+  int64 structure_id = 2;
+  // The grid the client's own SegmentTilesStream would send for a click on a section: the volume, channel and transform
+  // verbatim, space MOSAIC, downsample 1. The server keys every warmed tile with these strings and ignores
+  // grid.section, so the client's later request hits the same entries. Ignored when structure_id is 0.
+  viking.geometry.v1.TileGrid grid = 3;
+  // The section to work out from; the nearest sections are warmed first. Unset: the section of the structure's
+  // lowest-numbered location.
+  optional int32 start_section = 4;
+  // Increases with each call from one client for one structure. A call below the highest the server took from this
+  // caller is ignored (superseded in the response); equal or higher is applied.
+  int64 generation = 5;
+}
+
+message PrefetchCellResponse {
+  // The call was older than one the server already took and changed nothing; the counts below describe what is held.
+  bool superseded = 1;
+  // How many locations the structure has, and how many sections they lie on.
+  uint32 locations = 2;
+  uint32 sections = 3;
+  // Cells queued for warming by this call, cells already held (cached or stored) and cells skipped because the
+  // server cannot read them itself.
+  uint32 tiles_queued = 4;
+  uint32 tiles_held = 5;
+  uint32 tiles_skipped = 6;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -517,6 +565,13 @@ message ServerStatusResponse {
   // The annotation contexts assigned to this server, and whether it reads their images itself. SegmentLocation needs a
   // readable one unless the client provides images.
   repeated ReadableVolume readable_volumes = 14;
+  // PrefetchCell warming since the server started: cells queued, warmed, skipped (not readable here, no room, or
+  // pressure) and dropped (superseded or cancelled before their turn); and the cells waiting now.
+  uint64 prefetch_queued = 15;
+  uint64 prefetch_done = 16;
+  uint64 prefetch_skipped = 17;
+  uint64 prefetch_dropped = 18;
+  uint32 prefetch_pending = 19;
 }
 
 message ReadableVolume {
