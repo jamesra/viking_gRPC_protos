@@ -193,6 +193,9 @@ message CorrectedLocation {
   viking.geometry.v1.Vector2 position = 4;
   // Corrected position minus the uncorrected (mosaic mapped through the StosGroup) position.
   viking.geometry.v1.Vector2 offset = 5;
+  // Every link of this location is still longer than 5 um and 5 radii after correction: it sits away from its whole
+  // process (usually a misregistered region of a damaged section), so treat its position with care.
+  bool unresolved_jump = 6;
 }
 
 // Everything a CorrectStructures answer depends on. Two answers to the same request with equal stamps are identical.
