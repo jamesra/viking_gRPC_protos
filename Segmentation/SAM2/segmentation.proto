@@ -132,9 +132,13 @@ message PrefetchCellRequest {
   // The section to work out from; the nearest sections are warmed first. Unset: the section of the structure's
   // lowest-numbered location.
   optional int32 start_section = 4;
-  // Increases with each call from one client for one structure. A call below the highest the server took from this
-  // caller is ignored (superseded in the response); equal or higher is applied.
+  // Increases with each call from one client. A call below the highest the server took from this client is ignored
+  // (superseded in the response); equal or higher is applied.
   int64 generation = 5;
+  // Opaque id the client picks once per viewer (a GUID). The server keeps one queue and one generation per client_id,
+  // so two viewers behind one address (a proxy) do not replace each other's warming. Empty: the connection's peer
+  // address stands in for it.
+  string client_id = 6;
 }
 
 message PrefetchCellResponse {
