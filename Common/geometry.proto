@@ -80,7 +80,15 @@ message TileGrid {
   // placed with.
   string transform = 4;
   int32 downsample = 5;
-  // MOSAIC or VOLUME; UNSPECIFIED is refused.
+  // Which space `row`, `col` and the tile's pixels are in. Required: UNSPECIFIED is refused (INVALID_ARGUMENT).
+  //
+  // MOSAIC: the section's own pixels, before the slice-to-volume transform. A request on one section is sent in
+  // MOSAIC at any downsample; the answer stays on the mosaic grid at that downsample and the client resamples it
+  // into the registered volume if it shows one. VOLUME: the pixels after the transform, as the client renders them.
+  //
+  // A server reads a cell itself, instead of asking the client, only for MOSAIC, a plain channel (no bracketed
+  // suffix), a downsample the tileset has, an annotation context it is local to, and a volume and channel name
+  // that match its VikingXML. It does not check `transform`. Anything else it asks the client for.
   CoordinateSpace space = 6;
 }
 
